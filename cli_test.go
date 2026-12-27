@@ -86,6 +86,56 @@ func TestJSON(t *testing.T) {
 	}
 }
 
+func TestCronListJSON(t *testing.T) {
+	t.Parallel()
+	b := newBox(t)
+	b.write("job.sh", "#!/bin/sh\ntouch ran\n")
+
+	out, code := b.whynot(
+		side{env: []string{"API_TOKEN=hunter2hunter2", "REGION=eu"}},
+		"cron", "--list", "--json", "--", "./job.sh",
+	)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+
+	var got jsonDifferences
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+
+	var region, token *jsonDifference
+	for i := range got.Differences {
+		switch got.Differences[i].Name {
+		case "REGION":
+			region = &got.Differences[i]
+		case "API_TOKEN":
+			token = &got.Differences[i]
+		}
+	}
+
+	if region == nil || region.Works == nil || *region.Works != "eu" || region.Fails != nil {
+		t.Errorf("REGION difference is wrong\n%s", out)
+	}
+	if token == nil || token.Works == nil || *token.Works != "(hidden)" {
+		t.Errorf("API_TOKEN was not hidden\n%s", out)
+	}
+	if strings.Contains(out, "hunter2") {
+		t.Error("secret printed")
+	}
+	if got.Untested == nil || len(got.Untested) != 0 {
+		t.Errorf("untested should be an empty JSON array, got %v", got.Untested)
+	}
+	if got.Hidden == nil || len(got.Hidden) != 0 {
+		t.Errorf("hidden should be an empty JSON array, got %v", got.Hidden)
+	}
+	if _, err := os.Stat(filepath.Join(b.dir, "ran")); err == nil {
+		t.Error("--list ran the job")
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("checking whether job ran: %v", err)
+	}
+}
+
 func TestSavedFileIsPrivate(t *testing.T) {
 	t.Parallel()
 	b := newBox(t)
