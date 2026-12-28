@@ -8,7 +8,7 @@ a minor version may change how commands behave.
 ### Changed
 - `whynot explain` says which recording is missing or shows the latest pass and
   fail if the commands differ.
-- Explain that invalid `--timeout` values need a unit, with examples.
+- Explain that invalid `--timeout` values need a unit, with examples (@sam2900).
 
 ### Fixed
 - `whynot` names the missing program when `timeout` or `nohup` reports that it
