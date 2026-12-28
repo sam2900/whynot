@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 'clean --help' once deleted every recording.
@@ -246,7 +247,12 @@ func TestWrongOptionPointsToHelp(t *testing.T) {
 		want string
 	}{
 		{[]string{"cron", "--bogus", "--", "true"}, "whynot: unknown option --bogus. See: whynot help cron"},
-		{[]string{"cron", "--timeout", "abc", "--", "true"}, `whynot: invalid value "abc" for option --timeout: parse error. See: whynot help cron`},
+		{[]string{"cron", "--timeout", "abc", "--", "true"},
+			`whynot: invalid value "abc" for option --timeout: needs a unit, such as 30s or 2m. See: whynot help cron`},
+		{[]string{"cron", "--timeout", "30", "--", "true"},
+			`whynot: invalid value "30" for option --timeout: needs a unit, such as 30s or 2m. See: whynot help cron`},
+		{[]string{"cron", "--max-runs", "abc", "--", "true"},
+			`whynot: invalid value "abc" for option --max-runs: parse error. See: whynot help cron`},
 		{[]string{"record", "--bogus"}, "whynot: unknown option --bogus. See: whynot help record"},
 		{[]string{"cron", "--timeout"}, "whynot: option --timeout needs a value. See: whynot help cron"},
 		{[]string{"record", "-o"}, "whynot: option -o needs a value. See: whynot help record"},
@@ -257,6 +263,19 @@ func TestWrongOptionPointsToHelp(t *testing.T) {
 		if code != 2 || !strings.Contains(out, c.want) {
 			t.Errorf("%v: exit %d, want %q\n%s", c.args, code, c.want, out)
 		}
+	}
+}
+
+func TestTimeoutAcceptsUnit(t *testing.T) {
+	fs := newFlags("cron")
+	var x explainFlags
+	x.add(fs)
+
+	if err := fs.Parse([]string{"--timeout", "30s"}); err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if x.timeout != 30*time.Second {
+		t.Fatalf("timeout = %v, want 30s", x.timeout)
 	}
 }
 

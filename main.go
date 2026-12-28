@@ -682,7 +682,12 @@ func flagFail(fs *flag.FlagSet, err error) int {
 		// Go says: invalid value "abc" for flag -timeout: parse error
 		if value, tail, ok := strings.Cut(rest, " for flag -"); ok {
 			name, tail, _ := strings.Cut(tail, ":")
-			msg = "invalid value " + value + " for option " + optionName(name) + ":" + tail
+			if name == "timeout" {
+				msg = "invalid value " + value + " for option " + optionName(name) +
+					": needs a unit, such as 30s or 2m"
+			} else {
+				msg = "invalid value " + value + " for option " + optionName(name) + ":" + tail
+			}
 		}
 	}
 	return fail("%s. See: whynot help %s", msg, fs.Name())
