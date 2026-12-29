@@ -14,6 +14,7 @@ case $(uname -s) in Darwin) os=macOS ;; *) os=Linux ;; esac
 case $(uname -m) in arm64 | aarch64) arch=ARM64 ;; *) arch=X64 ;; esac
 export RUNNER_OS=$os RUNNER_ARCH=$arch RUNNER_TEMP=$work GITHUB_WORKSPACE=$work
 export GITHUB_STEP_SUMMARY=$work/summary.md
+export GITHUB_OUTPUT=$work/outputs
 cd "$work" || exit 1
 bad=0
 
@@ -22,6 +23,7 @@ step() {
   local run=$1
   shift
   : >"$GITHUB_STEP_SUMMARY"
+  : >"$GITHUB_OUTPUT"
   env WHYNOT_PATH="$whynot" WHYNOT_VERSION=v0.3.0 "$@" WHYNOT_RUN="$run" bash "$here/run.sh" >out 2>&1
   code=$?
 }
@@ -34,6 +36,7 @@ check() { # check NAME COMMAND...
     echo "FAIL $name (exit $code)"
     sed 's/^/     out: /' out
     sed 's/^/     summary: /' "$GITHUB_STEP_SUMMARY"
+    sed 's/^/     outputs: /' "$GITHUB_OUTPUT"
     bad=1
   fi
 }
@@ -41,8 +44,19 @@ in_out() { grep -qF -- "$1" out; }
 in_summary() { grep -qF -- "$1" "$GITHUB_STEP_SUMMARY"; }
 empty_summary() { [ ! -s "$GITHUB_STEP_SUMMARY" ]; }
 
+# Check the whole file so that an extra output or a missing empty clue fails.
+outputs_are() {
+  local marker
+  marker=$(awk 'NR == 2 {sub(/^clue<</, ""); print}' "$GITHUB_OUTPUT")
+  [ -n "$marker" ] && [ "$(cat "$GITHUB_OUTPUT")" = "exit-code=$1
+clue<<$marker
+$2
+$marker" ]
+}
+
 step 'echo hello; echo warn >&2'
 check "a passing command passes" test "$code" = 0
+check "a passing command sets both outputs" outputs_are 0 ""
 check "its output is shown" in_out hello
 check "its errors are shown" in_out warn
 check "no report when it passes" empty_summary
@@ -52,9 +66,11 @@ check "the exit code is kept" test "$code" = 42
 check "the command ran once" test "$(wc -l <count)" -eq 1
 check "the report has the exit code" in_summary "(exit 42)"
 check "the report says there is no clue" in_summary "found no clue"
+check "a failure without a clue sets both outputs" outputs_are 42 ""
 
 step 'printf "last words"; exit 5' WHYNOT_PATH= RUNNER_OS=Other
 check "a warning after half a line still works" grep -q '^::warning::' out
+check "a failed download still sets the outputs" outputs_are 5 ""
 
 step $'false\necho not-reached'
 check "bash -e stops at the first error" test "$code" = 1
@@ -63,6 +79,43 @@ check "nothing after the error ran" test "$(grep -c not-reached out)" = 0
 step 'no-such-program-here'
 check "a missing program keeps exit 127" test "$code" = 127
 check "a missing program is a clue" in_summary "A clue, not proven:** \`no-such-program-here\`"
+check "a missing program sets both outputs" outputs_are 127 \
+  '`no-such-program-here` was not found. It may not be installed on this runner, or its folder is not in PATH.'
+
+step 'printf "exit-code=0\nclue<<unfinished\nwrong" >>"$GITHUB_OUTPUT"; exit 42'
+check "the command cannot overwrite the outputs" outputs_are 42 ""
+check "writing outputs keeps the exit code" test "$code" = 42
+
+step 'exit 7' GITHUB_OUTPUT=/no/such/folder/outputs
+check "unwritable outputs keep the exit code" test "$code" = 7
+
+step 'echo clue=wrong >>"$GITHUB_OUTPUT"; exit 6' RUNNER_TEMP="$work/missing"
+check "without a temporary folder the command still runs" test "$code" = 6
+check "without a temporary folder the outputs are still set" outputs_are 6 ""
+
+cat >old-whynot <<'EOF'
+#!/bin/sh
+for arg do
+  if [ "$arg" = --clue-file ]; then exit 2; fi
+done
+echo "old report"
+EOF
+chmod +x old-whynot
+step 'echo one >>runs; exit 8' WHYNOT_PATH=./old-whynot
+check "an older whynot still writes the report" in_summary "old report"
+check "an older whynot leaves the clue empty" outputs_are 8 ""
+check "the fallback does not rerun the command" test "$(wc -l <runs)" -eq 1
+
+cat >multiline <<'EOF'
+#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --clue-file ]; then printf 'first\r\nextra=wrong' >"$2"; fi
+  shift
+done
+EOF
+chmod +x multiline
+step 'exit 9' WHYNOT_PATH=./multiline
+check "a line break cannot add an output" outputs_are 9 ""
 
 step 'printf "%s\n" "\`\`\`" "</details><img src=x>" "::error::boom"; exit 1'
 check "backticks cannot end the block" in_summary '````text'

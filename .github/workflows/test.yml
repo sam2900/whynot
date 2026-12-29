@@ -93,6 +93,7 @@ jobs:
 
       # The rest checks that action.yml wires the script up.
       - name: A passing command
+        id: passing
         uses: ./
         env:
           APP_REGION: eu
@@ -118,6 +119,21 @@ jobs:
         with:
           whynot-path: ${{ runner.temp }}/whynot
           run: no-such-program-here
+      - name: Check the outputs in a later step
+        env:
+          PASS_CODE: ${{ steps.passing.outputs.exit-code }}
+          PASS_CLUE: ${{ steps.passing.outputs.clue }}
+          FAIL_CODE: ${{ steps.failing.outputs.exit-code }}
+          FAIL_CLUE: ${{ steps.failing.outputs.clue }}
+          MISSING_CODE: ${{ steps.missing.outputs.exit-code }}
+          MISSING_CLUE: ${{ steps.missing.outputs.clue }}
+        run: |
+          test "$PASS_CODE" = 0
+          test -z "$PASS_CLUE"
+          test "$FAIL_CODE" = 42
+          test -z "$FAIL_CLUE"
+          test "$MISSING_CODE" = 127
+          printf '%s\n' "$MISSING_CLUE" | grep -F 'no-such-program-here'
       - name: Output that looks like Markdown and workflow commands
         id: hostile
         continue-on-error: true

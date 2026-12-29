@@ -20,7 +20,7 @@ var completions = map[string]string{
       explain) words="` + runWords + ` --help" ;;
       record) words="-o -c --help" ;;
       env) words="-o --help" ;;
-      summary) words="--setup --exit --help" ;;
+      summary) words="--setup --exit --clue-file --help" ;;
       list) words="--json --help" ;;
       completion) words="bash zsh fish" ;;
       help) words="` + commandWords + `" ;;
@@ -45,7 +45,7 @@ _whynot() {
       explain) words_=(` + runWords + ` --help) ;;
       record) words_=(-o -c --help) ;;
       env) words_=(-o --help) ;;
-      summary) words_=(--setup --exit --help) ;;
+      summary) words_=(--setup --exit --clue-file --help) ;;
       list) words_=(--json --help) ;;
       completion) words_=(bash zsh fish) ;;
       help) words_=(` + commandWords + `) ;;
@@ -71,6 +71,7 @@ complete -c whynot -n "__fish_seen_subcommand_from cron ci ssh record" -s c -x -
 complete -c whynot -n "__fish_seen_subcommand_from record env" -s o -r -d "File to save to"
 complete -c whynot -n "__fish_seen_subcommand_from summary" -l setup -r -d "Setup saved where it works"
 complete -c whynot -n "__fish_seen_subcommand_from summary" -l exit -x -d "Exit code to report"
+complete -c whynot -n "__fish_seen_subcommand_from summary" -l clue-file -r -d "File to save the clue to"
 complete -c whynot -n "__fish_seen_subcommand_from help" -f -a "` + commandWords + `"
 complete -c whynot -n "__fish_seen_subcommand_from completion" -f -a "bash zsh fish"`,
 }

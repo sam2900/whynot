@@ -6,6 +6,8 @@ a minor version may change how commands behave.
 ## Unreleased
 
 ### Added
+- The GitHub Action exposes `exit-code` and `clue` for later steps.
+  `whynot summary --clue-file FILE` also saves the clue separately.
 - Clues for Python `UnicodeEncodeError: 'ascii' codec` errors and shell
   `setlocale` warnings, leading with `LC_ALL` updates or unsetting `LC_ALL`
   and keeping warnings from hiding more specific clues such as a missing

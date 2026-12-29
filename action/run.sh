@@ -37,17 +37,31 @@ if [ -n "$_whynot_workdir" ] && ! cd "$_whynot_workdir"; then
   exit 1
 fi
 
-# If there is nowhere to work, just run the command.
-if ! _whynot_tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/whynot.XXXXXX") ||
-  ! printf '%s\n' "$_whynot_run" >"$_whynot_tmp/run.sh"; then
-  exec bash -e -c "$_whynot_run"
+# If there is nowhere to work, run without a report but still set the outputs.
+if _whynot_tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/whynot.XXXXXX"); then
+  trap 'rm -rf "$_whynot_tmp"' EXIT
 fi
-trap 'rm -rf "$_whynot_tmp"' EXIT
+if [ -n "$_whynot_tmp" ] && printf '%s\n' "$_whynot_run" >"$_whynot_tmp/run.sh"; then
+  set -- "$_whynot_tmp/run.sh"
+else
+  set -- -c "$_whynot_run"
+fi
+
+# A command can write its own outputs, even an unfinished line or block.
+# Give it a separate file so only this action sets the runner's outputs.
+_whynot_output=${GITHUB_OUTPUT-}
+if [ -n "$_whynot_output" ]; then
+  if [ -n "$_whynot_tmp" ] && : >"$_whynot_tmp/command-outputs"; then
+    GITHUB_OUTPUT=$_whynot_tmp/command-outputs
+  else
+    GITHUB_OUTPUT=/dev/null
+  fi
+fi
 
 # Keep a copy of the output for the report, while still showing it live.
 _whynot_out=/dev/stdout
 _whynot_copier=
-if mkfifo "$_whynot_tmp/pipe"; then
+if [ -n "$_whynot_tmp" ] && mkfifo "$_whynot_tmp/pipe"; then
   tee "$_whynot_tmp/output" <"$_whynot_tmp/pipe" &
   _whynot_copier=$!
   _whynot_out=$_whynot_tmp/pipe
@@ -58,9 +72,9 @@ fi
 _whynot_cancelled=
 set -m
 if [ -n "$_whynot_copier" ]; then
-  env ${_whynot_shellopts:+"SHELLOPTS=$_whynot_shellopts"} bash -e "$_whynot_tmp/run.sh" <&0 >"$_whynot_out" 2>&1 &
+  env ${_whynot_shellopts:+"SHELLOPTS=$_whynot_shellopts"} bash -e "$@" <&0 >"$_whynot_out" 2>&1 &
 else
-  env ${_whynot_shellopts:+"SHELLOPTS=$_whynot_shellopts"} bash -e "$_whynot_tmp/run.sh" <&0 &
+  env ${_whynot_shellopts:+"SHELLOPTS=$_whynot_shellopts"} bash -e "$@" <&0 &
 fi
 _whynot_child=$!
 set +m
@@ -82,13 +96,6 @@ if [ -n "$_whynot_copier" ]; then
     sleep 0.05
   done
 fi
-
-if [ "$_whynot_code" = 0 ] || [ -n "$_whynot_cancelled" ]; then
-  exit "$_whynot_code"
-fi
-
-# Workflow commands only work at the start of a line.
-if [ -n "$(tail -c 1 "$_whynot_tmp/output" 2>/dev/null)" ]; then echo; fi
 
 # Downloads the release and checks it against that release's checksums.txt.
 download() {
@@ -121,25 +128,49 @@ download() {
 # Says why there is no report, in the log and on the summary page.
 no_report() {
   echo "::warning::whynot: $1"
+  [ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
   printf '## whynot: the command failed (exit %s)\n\nNo report: %s\n\n' "$_whynot_code" "$1" >>"$GITHUB_STEP_SUMMARY"
 }
 
 report() {
-  [ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
+  [ -n "$_whynot_tmp" ] || return 0
+  [ -n "${GITHUB_STEP_SUMMARY-}" ] || [ -n "$_whynot_output" ] || return 0
+  # Workflow commands only work at the start of a line.
+  if [ -n "$(tail -c 1 "$_whynot_tmp/output" 2>/dev/null)" ]; then echo; fi
   # The command can leave an unfinished line there, which would swallow the heading.
-  if [ -s "$GITHUB_STEP_SUMMARY" ]; then printf '\n\n' >>"$GITHUB_STEP_SUMMARY"; fi
+  if [ -s "${GITHUB_STEP_SUMMARY-}" ]; then printf '\n\n' >>"$GITHUB_STEP_SUMMARY"; fi
   if [ -z "$_whynot_program" ] && ! download; then
     no_report "could not download and check whynot."
     return
   fi
   [ -f "$_whynot_tmp/output" ] || : >"$_whynot_tmp/output"
-  if ! "$_whynot_program" summary --exit "$_whynot_code" --setup "$_whynot_setup" "$_whynot_tmp/output" >"$_whynot_tmp/report.md"; then
+  # Older releases can still write the report without --clue-file.
+  set -- summary --exit "$_whynot_code" --setup "$_whynot_setup"
+  if [ -n "$_whynot_output" ] && "$_whynot_program" "$@" --clue-file "$_whynot_tmp/clue" \
+    "$_whynot_tmp/output" >"$_whynot_tmp/report.md" 2>/dev/null; then
+    _whynot_clue=$(<"$_whynot_tmp/clue")
+  elif ! "$_whynot_program" "$@" "$_whynot_tmp/output" >"$_whynot_tmp/report.md"; then
     no_report "this whynot program could not write one."
     return
   fi
+  [ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
   cat "$_whynot_tmp/report.md" >>"$GITHUB_STEP_SUMMARY" &&
     echo "whynot: the report is on the job's summary page."
 }
 
-(report) || true
+outputs() {
+  [ -n "$_whynot_output" ] || return 0
+  local marker="whynot_${RANDOM}_${RANDOM}_${RANDOM}_${RANDOM}"
+  # Never let text from the command start another output or end the block.
+  case $_whynot_clue in
+    *$'\r'* | *$'\n'* | "$marker") _whynot_clue= ;;
+  esac
+  printf 'exit-code=%s\nclue<<%s\n%s\n%s\n' "$_whynot_code" "$marker" "$_whynot_clue" "$marker" >>"$_whynot_output"
+}
+
+(
+  _whynot_clue=
+  if [ "$_whynot_code" != 0 ] && [ -z "$_whynot_cancelled" ]; then report; fi
+  outputs
+) || true
 exit "$_whynot_code"

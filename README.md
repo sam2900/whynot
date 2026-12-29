@@ -161,6 +161,29 @@ can miss some, and it holds your user name, machine name and folders.
 | `version` | The whynot release to use. |
 | `whynot-path` | A whynot program you already have, so nothing is downloaded. |
 
+| Output | |
+| --- | --- |
+| `exit-code` | The command's exit code, including `0` on success. |
+| `clue` | The clue from the report, or an empty string on success or when no clue is available. |
+
+Give the step an `id` to use its outputs later. The clue can contain text
+from the command, so pass it through `env` and quote it in the shell.
+
+```yaml
+- uses: thecodeworm/whynot@v0
+  id: tests
+  with:
+    run: ./test.sh
+- if: failure()
+  env:
+    CLUE: ${{ steps.tests.outputs.clue }}
+  run: echo "$CLUE"
+```
+
+The Action uses `whynot summary --clue-file FILE` to save the clue separately
+from the Markdown report. With an older whynot that lacks this option, the
+report still works and the `clue` output is empty.
+
 Good to know:
 
 - It works on Linux and macOS runners, x64 and arm64. Not on Windows.
@@ -169,8 +192,8 @@ Good to know:
 - The version is fixed for each release of the action, so a new whynot cannot
   change your job until you update.
 - Errors and normal output are merged into one stream.
-- `GITHUB_ENV` and `GITHUB_PATH` work. Step outputs written to `GITHUB_OUTPUT`
-  are not passed on.
+- `GITHUB_ENV` and `GITHUB_PATH` work. The command gets its own `GITHUB_OUTPUT`
+  file. Its outputs stay private to the command.
 - The summary repeats the last lines of the output. Secrets that GitHub or
   whynot recognize are hidden. Nothing is uploaded anywhere else.
 

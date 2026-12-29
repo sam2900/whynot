@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestSummaryClueFile(t *testing.T) {
+	t.Parallel()
+	b := newBox(t)
+	for _, log := range []string{"nosuchtool: command not found\r\nextra=bad\n", "something went wrong\n"} {
+		b.write("log.txt", log)
+		want, _ := b.whynot(side{}, "summary", "--exit", "127", "log.txt")
+		out, code := b.whynot(side{}, "summary", "--exit", "127", "--clue-file", "clue", "log.txt")
+		if code != 0 || out != want {
+			t.Fatalf("exit %d, report changed:\n%s", code, out)
+		}
+		data, err := os.ReadFile(b.dir + "/clue")
+		if err != nil {
+			t.Fatal(err)
+		}
+		clue := string(data)
+		if strings.Contains(log, "nosuchtool") {
+			if !strings.Contains(clue, "`nosuchtool`") || strings.ContainsAny(clue, "\r\n") ||
+				!strings.Contains(out, "**A clue, not proven:** "+clue+"\n") {
+				t.Errorf("unexpected clue %q", clue)
+			}
+		} else if clue != "" {
+			t.Errorf("previous clue was not cleared: %q", clue)
+		}
+	}
+}
+
 func TestSummaryOutputCannotEscape(t *testing.T) {
 	t.Parallel()
 	b := newBox(t)

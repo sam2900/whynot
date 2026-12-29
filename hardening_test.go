@@ -367,7 +367,7 @@ func FuzzRecording(f *testing.F) {
 				t.Fatalf("control character %U in\n%q", c, out.String())
 			}
 		}
-		if md := summary(1, output, here, &s, false); strings.ContainsRune(md, 0x1b) {
+		if md, _ := summary(1, output, here, &s, false); strings.ContainsRune(md, 0x1b) {
 			t.Fatalf("%q", md)
 		}
 	})

@@ -32,6 +32,7 @@
 .Cm summary
 .Op Fl -setup Ar saved
 .Op Fl -exit Ar n
+.Op Fl -clue-file Ar file
 .Ar output
 .Nm
 .Cm list
@@ -149,6 +150,12 @@ also compare this setup with one saved by
 For
 .Cm summary :
 the exit code to report.
+.It Fl -clue-file Ar file
+For
+.Cm summary :
+also write the clue to
+.Ar file .
+The file is empty if there is no clue.
 .It Fl -timeout Ar time
 Stop each run after this long, for example
 .Li 30s .

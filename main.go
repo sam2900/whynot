@@ -51,6 +51,7 @@ ask first. Do not use them on something like a deploy.
 'whynot help COMMAND' shows more about one command.
 
 Options for record:   -o FILE      save the recording to FILE
+Options for summary:  --clue-file FILE  save just the clue to FILE
 Options for explain, cron, ci and ssh:
   --yes                do not ask before running
   --list               only list the differences, run nothing
@@ -147,7 +148,7 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
-var takesValue = map[string]bool{"o": true, "c": true, "timeout": true, "max-runs": true, "input": true, "setup": true, "exit": true}
+var takesValue = map[string]bool{"o": true, "c": true, "timeout": true, "max-runs": true, "input": true, "setup": true, "exit": true, "clue-file": true}
 
 const runOptions = `
   --yes            do not ask before running
@@ -210,11 +211,12 @@ are hidden. Handy at the top of a CI job. -o saves it for 'whynot diff'.`,
 whynot diff SAVED SAVED
 
 Compares a saved setup with this shell, or two with each other. Runs nothing.`,
-	"summary": `whynot summary [--setup SAVED] [--exit N] OUTPUT
+	"summary": `whynot summary [--setup SAVED] [--exit N] [--clue-file FILE] OUTPUT
 
 Writes a Markdown report about a command that just failed here, from a file
 with its output. Runs nothing. Anything it says about the cause is a clue,
 not proven. --setup compares this shell with one saved by 'whynot env -o'.
+--clue-file writes just the clue to FILE, leaving it empty if there is none.
 The GitHub Action uses it.`,
 	"list": `whynot list [--json]
 

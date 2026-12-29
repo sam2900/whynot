@@ -23,10 +23,19 @@ inputs:
     description: Use this whynot program instead of downloading one. A relative path starts at the workspace. For testing, or runners that cannot reach GitHub.
     required: false
 
+outputs:
+  exit-code:
+    description: The command's exit code.
+    value: ${{ steps.command.outputs.exit-code }}
+  clue:
+    description: The report's clue, or an empty string if none is available.
+    value: ${{ steps.command.outputs.clue }}
+
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: command
+      shell: bash
       # Inputs go through env, never into the script text.
       env:
         WHYNOT_RUN: ${{ inputs.run }}
